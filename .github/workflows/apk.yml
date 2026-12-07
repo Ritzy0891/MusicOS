@@ -40,6 +40,7 @@ jobs:
           tag_name: v0.2.${{ github.run_number }}
           name: MusicOS 0.2.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          prerelease: true
+          prerelease: false
+          make_latest: true
           body: "Versión de prueba (${{ github.ref_name }} @ ${{ github.sha }})."
           files: MusicOS.apk

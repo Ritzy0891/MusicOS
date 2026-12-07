@@ -124,6 +124,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             byId = list.associateBy { it.id }
             _songs.value = list
             _scanning.value = false
+            tryRestore()
             // Ahora que conocemos los .lrc, recarga lo que suena (sin perder el color actual).
             currentJob?.cancel()
             currentJob = null
@@ -141,9 +142,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val c = runCatching { future.get() }.getOrNull() ?: return@addListener
             controller = c
             c.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) = publish(player)
+                override fun onEvents(player: Player, events: Player.Events) {
+                    publish(player)
+                    if (events.containsAny(
+                            Player.EVENT_IS_PLAYING_CHANGED,
+                            Player.EVENT_MEDIA_ITEM_TRANSITION,
+                            Player.EVENT_TIMELINE_CHANGED,
+                        )
+                    ) saveState(player)
+                }
             })
             publish(c)
+            tryRestore()
         }, ContextCompat.getMainExecutor(ctx))
     }
 
@@ -187,6 +197,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             _current.value = c
         }
+    }
+
+    /** Guarda la cola y la posición para seguir donde lo dejaste al volver a abrir. */
+    private fun saveState(p: Player) {
+        if (p.mediaItemCount == 0) return
+        val ids = (0 until p.mediaItemCount).joinToString(",") { p.getMediaItemAt(it).mediaId }
+        prefs.edit()
+            .putString("queue", ids)
+            .putInt("queue_index", p.currentMediaItemIndex)
+            .putLong("queue_pos", p.currentPosition)
+            .putBoolean("shuffle", p.shuffleModeEnabled)
+            .putInt("repeat", p.repeatMode)
+            .apply()
+    }
+
+    private var restored = false
+
+    /** Al abrir la app sin nada sonando, deja lista la última cola (en pausa). */
+    private fun tryRestore() {
+        val c = controller ?: return
+        if (restored || byId.isEmpty()) return
+        restored = true
+        if (c.mediaItemCount > 0) return
+        val ids = prefs.getString("queue", null)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
+        val savedIndex = prefs.getInt("queue_index", 0)
+        val savedId = ids.getOrNull(savedIndex)
+        val items = ids.mapNotNull(byId::get)
+        if (items.isEmpty()) return
+        val index = items.indexOfFirst { it.id == savedId }.takeIf { it >= 0 } ?: 0
+        val pos = if (index >= 0 && items[index].id == savedId) prefs.getLong("queue_pos", 0) else 0L
+        c.setMediaItems(items.map(::toItem), index, pos)
+        c.shuffleModeEnabled = prefs.getBoolean("shuffle", false)
+        c.repeatMode = prefs.getInt("repeat", Player.REPEAT_MODE_OFF)
+        c.prepare()
     }
 
     /** Toca una canción: la lista visible pasa a ser la cola, empezando por ella. */
@@ -259,6 +303,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .build()
 
     override fun onCleared() {
+        controller?.let(::saveState)
         controller?.release()
         controller = null
     }
