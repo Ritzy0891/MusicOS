@@ -94,31 +94,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(500), Progress())
 
-    val lyricsFolder: Uri? get() = prefs.getString("lyrics_tree", null)?.let(Uri::parse)
+    private val _musicFolder = MutableStateFlow(
+        (prefs.getString("music_tree", null) ?: prefs.getString("lyrics_tree", null))?.let(Uri::parse)
+    )
+    /** Carpeta de música elegida (canciones y .lrc); null = aún no elegida. */
+    val musicFolder: StateFlow<Uri?> = _musicFolder.asStateFlow()
 
     fun setStyle(s: AppStyle) {
         _style.value = s
         prefs.edit().putString("style", s.name).apply()
     }
 
-    fun setLyricsFolder(uri: Uri) {
-        prefs.edit().putString("lyrics_tree", uri.toString()).apply()
+    fun setMusicFolder(uri: Uri) {
+        prefs.edit().putString("music_tree", uri.toString()).remove("lyrics_tree").apply()
+        _musicFolder.value = uri
         rescan()
     }
 
     fun songById(id: Long?): Song? = id?.let(byId::get)
 
+    private var scanJob: Job? = null
+
     fun rescan() {
-        if (_scanning.value) return
+        scanJob?.cancel()
         _scanning.value = true
-        viewModelScope.launch {
+        scanJob = viewModelScope.launch {
             val ctx = getApplication<Application>()
-            val list = withContext(Dispatchers.IO) { MusicScanner.scan(ctx, lyricsFolder) }
+            val list = withContext(Dispatchers.IO) { MusicScanner.scan(ctx, _musicFolder.value) }
             byId = list.associateBy { it.id }
             _songs.value = list
             _scanning.value = false
-            // Ahora que conocemos los .lrc, recarga lo que suena.
-            _current.value = Current()
+            // Ahora que conocemos los .lrc, recarga lo que suena (sin perder el color actual).
+            currentJob?.cancel()
+            currentJob = null
+            _current.value = _current.value.copy(songId = null)
             refreshCurrent(_now.value.songId)
         }
     }
@@ -161,7 +170,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val song = songById(id)
         currentJob?.cancel()
         if (song == null) {
-            _current.value = Current(songId = id)
+            _current.value = Current(songId = id, accent = _current.value.accent)
             currentJob = null
             return
         }

@@ -15,6 +15,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
@@ -27,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ritzy0891.musicos.ui.LibraryScreen
@@ -67,7 +71,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val style by vm.style.collectAsStateWithLifecycle()
             val current by vm.current.collectAsStateWithLifecycle()
-            val look = lookFor(style, current.accent)
+            // El color cambia poco a poco entre canciones (como un fundido).
+            val accent by animateColorAsState(
+                Color(current.accent), tween(durationMillis = 1200, easing = FastOutSlowInEasing), label = "accent",
+            )
+            val look = lookFor(style, accent)
             var granted by remember { mutableStateOf(hasAudio()) }
             var screen by rememberSaveable { mutableStateOf("library") }
             var queueFirst by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +95,7 @@ class MainActivity : ComponentActivity() {
                     runCatching {
                         contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    vm.setLyricsFolder(uri)
+                    vm.setMusicFolder(uri)
                 }
             }
 
@@ -113,13 +121,14 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     if (screen == "settings") {
                         BackHandler { screen = "library" }
-                        SettingsScreen(vm, onBack = { screen = "library" }, onPickLyricsFolder = { pickFolder.launch(null) })
+                        SettingsScreen(vm, onBack = { screen = "library" }, onPickFolder = { pickFolder.launch(null) })
                     } else {
                         LibraryScreen(
                             vm, look, tab, { tab = it }, query, { query = it },
                             onOpenPlayer = { queueFirst = false; screen = "player" },
                             onOpenQueue = { queueFirst = true; screen = "player" },
                             onOpenSettings = { screen = "settings" },
+                            onPickFolder = { pickFolder.launch(null) },
                         )
                     }
                     AnimatedVisibility(
@@ -128,7 +137,7 @@ class MainActivity : ComponentActivity() {
                         exit = slideOutVertically { it },
                     ) {
                         BackHandler { screen = "library" }
-                        NowPlayingScreen(vm, style, queueFirst) { screen = "library" }
+                        NowPlayingScreen(vm, style, accent, queueFirst) { screen = "library" }
                     }
                 }
             }

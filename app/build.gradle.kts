@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.ritzy0891.musicos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     // Llave de depuración fija (pública, solo para pruebas): así cada APK nuevo
@@ -32,6 +32,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Versión optimizada (fluida) firmada con la misma llave de pruebas,
+            // para que se instale encima sin desinstalar.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -56,6 +59,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.3")
     implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
     debugImplementation("androidx.compose.ui:ui-tooling")

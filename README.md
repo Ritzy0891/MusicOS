@@ -9,12 +9,12 @@ cuentas y sin internet: solo lee la música que ya tienes en el teléfono.
 
 ## Qué hace (versión 0.1)
 
-- Lee tu música con MediaStore y muestra Canciones y Artistas, con buscador.
+- Lee solo la carpeta de música que elijas y muestra Canciones y Artistas, con buscador.
 - Reproduce con notificación de medios, controles en la pantalla de bloqueo y
   pausa al desconectar los audífonos.
 - Menú ⋮ en cada canción: «Reproducir siguiente» y «Añadir a la cola».
-- Detecta letras `.lrc` con el mismo nombre que la canción (en Android 11+ hay
-  que elegir una vez la carpeta de música desde el menú ⋮ de arriba).
+- Letras `.lrc` sincronizadas de la misma carpeta (mismo nombre que la canción).
+- Tres estilos en Ajustes: Clásico, Color y Oscuro, con el color de la carátula.
 
 Próximamente: Reproduciendo ahora a pantalla completa, letras sincronizadas,
 karaoke, temas (Orquídea, Rosa, Lavanda…) y «Color de la canción».
@@ -22,13 +22,13 @@ karaoke, temas (Orquídea, Rosa, Lavanda…) y «Color de la canción».
 ## Instalar
 
 Cada cambio genera un APK en GitHub Actions: pestaña **Actions** → la ejecución
-más reciente → sección **Artifacts** → `MusicOS-debug-apk`. Descomprime el zip
-y abre `app-debug.apk` en el teléfono.
+más reciente → sección **Artifacts** → `MusicOS-apk`. Descomprime el zip
+y abre `MusicOS.apk` en el teléfono.
 
 ## Compilar
 
 ```sh
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
 ## Licencia

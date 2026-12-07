@@ -39,6 +39,10 @@ import io.github.ritzy0891.musicos.data.Thumbnails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Pocas lecturas de carátulas a la vez, para no trabar el scroll. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val coverDispatcher = Dispatchers.IO.limitedParallelism(3)
+
 fun formatTime(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
     return "%d:%02d".format(s / 60, s % 60)
@@ -51,7 +55,7 @@ fun Cover(song: Song, size: Dp, shape: Shape = RoundedCornerShape(8.dp)) {
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(96)
     val bmp by produceState(Thumbnails.cached(song.id), song.id) {
         if (value == null && !Thumbnails.isKnown(song.id)) {
-            value = withContext(Dispatchers.IO) { Thumbnails.load(ctx, song, px) }
+            value = withContext(coverDispatcher) { Thumbnails.load(ctx, song, px) }
         }
     }
     val image = bmp

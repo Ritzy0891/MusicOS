@@ -2,6 +2,7 @@ package io.github.ritzy0891.musicos.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import io.github.ritzy0891.musicos.AppStyle
 import io.github.ritzy0891.musicos.data.AccentColor
 
@@ -24,8 +25,8 @@ data class Look(
     val darkBg: Boolean,
 )
 
-fun lookFor(style: AppStyle, accentArgb: Int): Look {
-    val accent = Color(accentArgb)
+fun lookFor(style: AppStyle, accent: Color): Look {
+    val accentArgb = accent.toArgb()
     return when (style) {
         AppStyle.CLASICO -> Look(
             style, accent,

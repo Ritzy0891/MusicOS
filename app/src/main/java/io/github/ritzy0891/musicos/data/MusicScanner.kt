@@ -3,21 +3,32 @@ package io.github.ritzy0891.musicos.data
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import java.io.File
 import java.text.Collator
 
 /**
- * Lee la música local desde MediaStore (rápido, sin recorrer carpetas) y busca
- * el .lrc "hermano" de cada canción: mismo nombre, misma carpeta.
+ * Lee solo la carpeta de música que eligió el usuario: las canciones salen del
+ * índice de MediaStore (rápido, ya tiene título/artista) filtrado por esa carpeta,
+ * y los .lrc de la misma carpeta (mismo nombre que la canción).
  */
 object MusicScanner {
 
     const val UNKNOWN_ARTIST = "Artista desconocido"
 
-    fun scan(context: Context, lyricsTree: Uri?): List<Song> {
-        val lrcIndex = lyricsTree?.let { LrcIndex.build(context, it) } ?: emptyMap()
+    /** Nombre legible de la carpeta elegida, p. ej. «Music/Playlist pc». */
+    fun folderLabel(tree: Uri): String {
+        val id = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return "Carpeta"
+        val rel = id.substringAfter(':', "").trim('/')
+        return rel.ifEmpty { "Almacenamiento interno" }
+    }
+
+    fun scan(context: Context, tree: Uri?): List<Song> {
+        if (tree == null) return emptyList()
+        val lrcIndex = LrcIndex.build(context, tree)
+        val (selection, args) = folderSelection(tree)
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -31,7 +42,7 @@ object MusicScanner {
         )
         val songs = ArrayList<Song>()
         context.contentResolver.query(
-            collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, null,
+            collection, projection, selection, args, null,
         )?.use { c ->
             val iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -66,6 +77,22 @@ object MusicScanner {
         return songs
     }
 
+    /** Filtro de MediaStore para quedarnos solo con los archivos de la carpeta elegida. */
+    private fun folderSelection(tree: Uri): Pair<String, Array<String>> {
+        val id = DocumentsContract.getTreeDocumentId(tree)
+        val volume = id.substringBefore(':')
+        val rel = id.substringAfter(':', "").trim('/')
+        val like = if (rel.isEmpty()) "%" else rel.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
+        return if (Build.VERSION.SDK_INT >= 29) {
+            val vol = if (volume == "primary") MediaStore.VOLUME_EXTERNAL_PRIMARY else volume.lowercase()
+            "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ? ESCAPE '\\' AND ${MediaStore.Audio.Media.VOLUME_NAME} = ?" to
+                arrayOf(if (rel.isEmpty()) "%" else like, vol)
+        } else {
+            @Suppress("DEPRECATION")
+            "${MediaStore.Audio.Media.DATA} LIKE ? ESCAPE '\\'" to arrayOf(if (rel.isEmpty()) "%" else "%/$like")
+        }
+    }
+
     /** En Android ≤ 10 (o si el sistema lo permite) se puede leer el .lrc directamente. */
     private fun siblingLrc(path: String?): Uri? {
         if (path.isNullOrEmpty()) return null
@@ -75,8 +102,8 @@ object MusicScanner {
 }
 
 /**
- * Android 11+ no deja leer archivos .lrc ajenos con el permiso de audio, así que
- * el usuario puede elegir una vez su carpeta de música y aquí indexamos sus .lrc.
+ * Android 11+ no deja leer archivos .lrc con el permiso de audio; con la carpeta
+ * elegida (permiso de acceso a carpeta) sí, así que aquí indexamos sus .lrc.
  */
 object LrcIndex {
     fun build(context: Context, tree: Uri): Map<String, Uri> {

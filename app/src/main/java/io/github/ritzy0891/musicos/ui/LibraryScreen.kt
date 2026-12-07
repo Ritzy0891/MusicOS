@@ -67,15 +67,19 @@ fun LibraryScreen(
     onOpenPlayer: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenSettings: () -> Unit,
+    onPickFolder: () -> Unit,
 ) {
     val songs by vm.songs.collectAsStateWithLifecycle()
     val scanning by vm.scanning.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
+    val folder by vm.musicFolder.collectAsStateWithLifecycle()
 
-    val filtered = remember(songs, query) {
+    // Texto de búsqueda sin acentos, calculado una sola vez por canción.
+    val keys = remember(songs) { songs.map { fold(it.title + "\n" + it.artist + "\n" + it.album) } }
+    val filtered = remember(songs, keys, query) {
         val q = fold(query.trim())
         if (q.isEmpty()) songs
-        else songs.filter { fold(it.title).contains(q) || fold(it.artist).contains(q) || fold(it.album).contains(q) }
+        else songs.filterIndexed { i, _ -> keys[i].contains(q) }
     }
     val current = vm.songById(now.songId)
     val dark = look.style == AppStyle.OSCURO
@@ -105,12 +109,17 @@ fun LibraryScreen(
             }
             Box(Modifier.weight(1f)) {
                 when {
+                    folder == null -> FolderPrompt(look, onPickFolder)
                     songs.isEmpty() && scanning ->
                         CircularProgressIndicator(Modifier.align(Alignment.Center), color = look.text)
-                    songs.isEmpty() -> Text(
-                        "No encontré música en este teléfono.",
-                        Modifier.align(Alignment.Center).padding(32.dp), color = look.text,
-                    )
+                    songs.isEmpty() -> Column(
+                        Modifier.align(Alignment.Center).padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("No encontré canciones en esa carpeta.", color = look.text)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onPickFolder) { Text("Elegir otra carpeta") }
+                    }
                     filtered.isEmpty() -> Text("Sin resultados", Modifier.padding(24.dp), color = look.subtext)
                     tab == 0 -> SongList(filtered, now.songId, look, vm, bottomSpace)
                     else -> ArtistList(filtered, look, bottomSpace) { artist -> onQuery(artist); onTab(0) }
@@ -124,6 +133,25 @@ fun LibraryScreen(
             if (dark) BottomNav(tab, look, onTab, onOpenQueue)
             else Spacer(Modifier.navigationBarsPadding())
         }
+    }
+}
+
+@Composable
+private fun FolderPrompt(look: Look, onPickFolder: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(56.dp), tint = look.subtext)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Elige la carpeta donde tienes tu música y sus letras (.lrc). Solo se leerá esa carpeta.",
+            color = look.text, fontSize = 16.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onPickFolder) { Text("Elegir carpeta de música") }
     }
 }
 

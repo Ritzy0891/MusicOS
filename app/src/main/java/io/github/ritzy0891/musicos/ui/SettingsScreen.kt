@@ -37,16 +37,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ritzy0891.musicos.AppStyle
 import io.github.ritzy0891.musicos.MainViewModel
 import io.github.ritzy0891.musicos.R
+import io.github.ritzy0891.musicos.data.MusicScanner
 
 private val Text1 = Color(0xFF111111)
 private val Text2 = Color(0xFF555555)
 private val Line = Color(0xFFE2E2E2)
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onPickLyricsFolder: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onPickFolder: () -> Unit) {
     val style by vm.style.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val withLyrics = songs.count { it.lrc != null }
+    val folder by vm.musicFolder.collectAsStateWithLifecycle()
 
     Column(
         Modifier
@@ -73,14 +75,15 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onPickLyricsFolder: ()
             Spacer(Modifier.height(12.dp))
             Section("Biblioteca")
             SettingRow(
-                R.drawable.ic_folder, "Carpeta con letras (.lrc)",
-                if (vm.lyricsFolder == null) "Elige tu carpeta de música para ver las letras"
-                else "$withLyrics de ${songs.size} canciones con letra",
-                onPickLyricsFolder,
+                R.drawable.ic_folder, "Carpeta de música",
+                folder?.let {
+                    MusicScanner.folderLabel(it) + " · ${songs.size} canciones, $withLyrics con letra"
+                } ?: "Elige la carpeta donde tienes tus canciones y sus .lrc",
+                onPickFolder,
             )
             SettingRow(
                 R.drawable.ic_refresh, "Volver a buscar música",
-                "${songs.size} canciones en el teléfono",
+                "Por si añadiste o borraste canciones",
                 vm::rescan,
             )
         }

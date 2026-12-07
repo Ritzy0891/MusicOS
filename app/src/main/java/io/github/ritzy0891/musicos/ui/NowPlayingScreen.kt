@@ -1,6 +1,6 @@
 package io.github.ritzy0891.musicos.ui
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,10 +65,9 @@ import io.github.ritzy0891.musicos.data.Song
 private val Ink = Color(0xFF0E0E10)
 
 @Composable
-fun NowPlayingScreen(vm: MainViewModel, style: AppStyle, startOnQueue: Boolean, onClose: () -> Unit) {
+fun NowPlayingScreen(vm: MainViewModel, style: AppStyle, accent: Color, startOnQueue: Boolean, onClose: () -> Unit) {
     val now by vm.now.collectAsStateWithLifecycle()
     val current by vm.current.collectAsStateWithLifecycle()
-    val progress by vm.progress.collectAsStateWithLifecycle()
     val song = vm.songById(now.songId)
     var showQueue by rememberSaveable { mutableStateOf(startOnQueue) }
 
@@ -76,7 +75,6 @@ fun NowPlayingScreen(vm: MainViewModel, style: AppStyle, startOnQueue: Boolean, 
         LaunchedEffect(Unit) { onClose() }
         return
     }
-    val accent by animateColorAsState(Color(current.accent), tween(600), label = "accent")
     val background = if (style == AppStyle.OSCURO) {
         Brush.verticalGradient(0f to accent, 0.62f to Ink)
     } else {
@@ -149,7 +147,7 @@ fun NowPlayingScreen(vm: MainViewModel, style: AppStyle, startOnQueue: Boolean, 
                             .background(if (card) Color.White.copy(alpha = 0.08f) else Color.Transparent)
                     ) {
                         LyricsView(
-                            lyrics, progress.posMs,
+                            lyrics, vm,
                             fontSize = if (big) 22.sp else 27.sp,
                             future = if (card) Color.White.copy(alpha = 0.38f) else Color.Black.copy(alpha = 0.75f),
                             horizontal = if (card) 16.dp else 24.dp,
@@ -169,7 +167,7 @@ fun NowPlayingScreen(vm: MainViewModel, style: AppStyle, startOnQueue: Boolean, 
             }
         }
 
-        Controls(vm, now.isPlaying, now.shuffle, now.repeatMode, progress.posMs, progress.durMs, accent, style)
+        Controls(vm, now.isPlaying, now.shuffle, now.repeatMode, accent, style)
     }
 }
 
@@ -197,12 +195,15 @@ private fun BigCover(cover: android.graphics.Bitmap?, song: Song, modifier: Modi
     val shape = RoundedCornerShape(16.dp)
     BoxWithConstraints(modifier.shadow(16.dp, shape).clip(shape)) {
         val iconSize = this.maxWidth / 3
-        if (cover != null) {
-            Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Crossfade(cover, animationSpec = tween(500), label = "cover") { bmp ->
+        if (bmp != null) {
+            val img = remember(bmp) { bmp.asImageBitmap() }
+            Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_note), null, Modifier.size(iconSize), tint = Color.White.copy(alpha = 0.8f))
             }
+        }
         }
     }
 }
@@ -211,13 +212,14 @@ private fun BigCover(cover: android.graphics.Bitmap?, song: Song, modifier: Modi
 @Composable
 private fun LyricsView(
     lines: List<LrcLine>,
-    posMs: Long,
+    vm: MainViewModel,
     fontSize: TextUnit,
     future: Color,
     horizontal: Dp,
     onSeek: (Long) -> Unit,
 ) {
-    val current = Lrc.indexAt(lines, posMs + 150)
+    val progress by vm.progress.collectAsStateWithLifecycle()
+    val current = Lrc.indexAt(lines, progress.posMs + 150)
     val state = rememberLazyListState()
     val offsetPx = with(LocalDensity.current) { 90.dp.roundToPx() }
     LaunchedEffect(current, lines) {
@@ -286,11 +288,12 @@ private fun Controls(
     isPlaying: Boolean,
     shuffle: Boolean,
     repeatMode: Int,
-    posMs: Long,
-    durMs: Long,
     accent: Color,
     style: AppStyle,
 ) {
+    val progress by vm.progress.collectAsStateWithLifecycle()
+    val posMs = progress.posMs
+    val durMs = progress.durMs
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp)) {
         SeekBar(posMs, durMs, Color.White, vm::seekTo)
         Row(Modifier.fillMaxWidth()) {
