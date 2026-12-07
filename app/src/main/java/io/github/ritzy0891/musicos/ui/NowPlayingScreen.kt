@@ -196,11 +196,12 @@ private fun Segment(text: String, selected: Boolean, accent: Color, onClick: () 
 private fun BigCover(cover: android.graphics.Bitmap?, song: Song, modifier: Modifier) {
     val shape = RoundedCornerShape(16.dp)
     BoxWithConstraints(modifier.shadow(16.dp, shape).clip(shape)) {
+        val iconSize = this.maxWidth / 3
         if (cover != null) {
             Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_note), null, Modifier.size(maxWidth / 3), tint = Color.White.copy(alpha = 0.8f))
+                Icon(painterResource(R.drawable.ic_note), null, Modifier.size(iconSize), tint = Color.White.copy(alpha = 0.8f))
             }
         }
     }
