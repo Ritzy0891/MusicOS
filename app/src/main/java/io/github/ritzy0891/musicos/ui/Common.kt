@@ -53,12 +53,18 @@ fun formatTime(ms: Long): String {
 fun Cover(song: Song, size: Dp, shape: Shape = RoundedCornerShape(8.dp)) {
     val ctx = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(96)
-    val bmp by produceState(Thumbnails.cached(song.id), song.id) {
-        if (value == null && !Thumbnails.isKnown(song.id)) {
-            value = withContext(coverDispatcher) { Thumbnails.load(ctx, song, px) }
+    // Ojo: Compose reutiliza esta misma caja para otra canción (lista que se
+    // recicla, mini reproductor al cambiar de canción). Por eso el estado va
+    // atado al id: así nunca se queda mostrando la carátula anterior.
+    val songId = song.id
+    val bmp by produceState(Thumbnails.cached(songId) to songId, songId) {
+        val cached = Thumbnails.cached(songId)
+        value = cached to songId
+        if (cached == null && !Thumbnails.isKnown(songId)) {
+            value = withContext(coverDispatcher) { Thumbnails.load(ctx, song, px) } to songId
         }
     }
-    val image = bmp
+    val image = bmp.first.takeIf { bmp.second == songId } ?: Thumbnails.cached(songId)
     if (image != null) {
         Image(
             image.asImageBitmap(), null,

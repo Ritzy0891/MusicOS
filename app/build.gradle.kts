@@ -12,8 +12,10 @@ android {
         applicationId = "io.github.ritzy0891.musicos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        // En GitHub Actions cada compilación lleva un número nuevo (para Obtainium).
+        val build = (project.findProperty("buildNumber") as String?)?.toIntOrNull()
+        versionCode = 100 + (build ?: 0)
+        versionName = if (build != null) "0.2.$build" else "0.2-dev"
     }
 
     // Llave de depuración fija (pública, solo para pruebas): así cada APK nuevo

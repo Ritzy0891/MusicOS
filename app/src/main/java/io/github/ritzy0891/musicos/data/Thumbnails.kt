@@ -16,7 +16,7 @@ import android.util.Size
 object Thumbnails {
     private object None
 
-    private val cache = object : LruCache<Long, Any>(6 * 1024 * 1024) {
+    private val cache = object : LruCache<Long, Any>(12 * 1024 * 1024) {
         override fun sizeOf(key: Long, value: Any) =
             if (value is Bitmap) value.allocationByteCount else 64
     }
