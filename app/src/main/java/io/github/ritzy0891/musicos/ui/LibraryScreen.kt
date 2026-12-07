@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ import java.text.Normalizer
 private fun fold(s: String) =
     Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(vm: MainViewModel, onPickLyricsFolder: () -> Unit) {
     val songs by vm.songs.collectAsStateWithLifecycle()
