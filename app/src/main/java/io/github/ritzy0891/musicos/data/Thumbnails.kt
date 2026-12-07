@@ -39,6 +39,15 @@ object Thumbnails {
         return bmp
     }
 
+    /** Carátula grande para «Reproduciendo»: sin caché, solo se guarda la actual. */
+    fun loadLarge(context: Context, song: Song, px: Int): Bitmap? = runCatching {
+        if (Build.VERSION.SDK_INT >= 29) {
+            context.contentResolver.loadThumbnail(song.uri, Size(px, px), null)
+        } else {
+            legacy(context, song.albumId, px)
+        }
+    }.getOrNull()
+
     private fun legacy(context: Context, albumId: Long, px: Int): Bitmap? {
         val uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
         val r = context.contentResolver

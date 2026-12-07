@@ -3,26 +3,63 @@ package io.github.ritzy0891.musicos
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import io.github.ritzy0891.musicos.data.AccentColor
+import io.github.ritzy0891.musicos.data.Lrc
+import io.github.ritzy0891.musicos.data.LrcLine
 import io.github.ritzy0891.musicos.data.MusicScanner
 import io.github.ritzy0891.musicos.data.Song
+import io.github.ritzy0891.musicos.data.Thumbnails
 import io.github.ritzy0891.musicos.playback.PlaybackService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class NowPlaying(val songId: Long?, val isPlaying: Boolean)
+enum class AppStyle(val label: String, val description: String) {
+    CLASICO("Clásico", "Blanco y negro. El color del álbum solo al reproducir."),
+    COLOR("Color", "Toda la app con el color del álbum que suena."),
+    OSCURO("Oscuro", "Fondo negro y pestañas abajo."),
+}
+
+data class NowPlaying(
+    val songId: Long? = null,
+    val isPlaying: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /** Ids de toda la cola, en orden de reproducción. */
+    val queue: List<Long> = emptyList(),
+    val index: Int = -1,
+    /** Índices de la cola que vienen después de la actual, en el orden real (con aleatorio). */
+    val upcoming: List<Int> = emptyList(),
+)
+
+data class Progress(val posMs: Long = 0, val durMs: Long = 0)
+
+/** Carátula grande, color de la canción y letra de lo que suena. */
+data class Current(
+    val songId: Long? = null,
+    val cover: Bitmap? = null,
+    val accent: Int = AccentColor.DEFAULT,
+    val lyrics: List<LrcLine> = emptyList(),
+)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -30,29 +67,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs.asStateFlow()
+    private var byId: Map<Long, Song> = emptyMap()
 
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
-    private val _now = MutableStateFlow(NowPlaying(null, false))
+    private val _now = MutableStateFlow(NowPlaying())
     val now: StateFlow<NowPlaying> = _now.asStateFlow()
+
+    private val _current = MutableStateFlow(Current())
+    val current: StateFlow<Current> = _current.asStateFlow()
+    private var currentJob: Job? = null
+
+    private val _style = MutableStateFlow(
+        runCatching { AppStyle.valueOf(prefs.getString("style", null) ?: "") }.getOrDefault(AppStyle.CLASICO)
+    )
+    val style: StateFlow<AppStyle> = _style.asStateFlow()
 
     private var controller: MediaController? = null
 
+    /** Posición de reproducción; solo se consulta mientras la pantalla está visible. */
+    val progress: StateFlow<Progress> = flow {
+        while (true) {
+            controller?.let { emit(Progress(it.currentPosition, it.duration.coerceAtLeast(0))) }
+            delay(250)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(500), Progress())
+
     val lyricsFolder: Uri? get() = prefs.getString("lyrics_tree", null)?.let(Uri::parse)
+
+    fun setStyle(s: AppStyle) {
+        _style.value = s
+        prefs.edit().putString("style", s.name).apply()
+    }
 
     fun setLyricsFolder(uri: Uri) {
         prefs.edit().putString("lyrics_tree", uri.toString()).apply()
         rescan()
     }
 
+    fun songById(id: Long?): Song? = id?.let(byId::get)
+
     fun rescan() {
         if (_scanning.value) return
         _scanning.value = true
         viewModelScope.launch {
             val ctx = getApplication<Application>()
-            _songs.value = withContext(Dispatchers.IO) { MusicScanner.scan(ctx, lyricsFolder) }
+            val list = withContext(Dispatchers.IO) { MusicScanner.scan(ctx, lyricsFolder) }
+            byId = list.associateBy { it.id }
+            _songs.value = list
             _scanning.value = false
+            // Ahora que conocemos los .lrc, recarga lo que suena.
+            _current.value = Current()
+            refreshCurrent(_now.value.songId)
         }
     }
 
@@ -72,7 +139,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun publish(p: Player) {
-        _now.value = NowPlaying(p.currentMediaItem?.mediaId?.toLongOrNull(), p.isPlaying)
+        val ids = List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1L }
+        val id = p.currentMediaItem?.mediaId?.toLongOrNull()
+        val upcoming = ArrayList<Int>()
+        val t = p.currentTimeline
+        if (!t.isEmpty) {
+            var i = t.getNextWindowIndex(p.currentMediaItemIndex, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+            while (i != C.INDEX_UNSET && upcoming.size < 500) {
+                upcoming += i
+                i = t.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+            }
+        }
+        _now.value = NowPlaying(
+            id, p.isPlaying, p.shuffleModeEnabled, p.repeatMode, ids, p.currentMediaItemIndex, upcoming,
+        )
+        refreshCurrent(id)
+    }
+
+    private fun refreshCurrent(id: Long?) {
+        if (id == _current.value.songId && currentJob != null) return
+        val song = songById(id)
+        currentJob?.cancel()
+        if (song == null) {
+            _current.value = Current(songId = id)
+            currentJob = null
+            return
+        }
+        val ctx = getApplication<Application>()
+        currentJob = viewModelScope.launch {
+            val c = withContext(Dispatchers.IO) {
+                val cover = Thumbnails.loadLarge(ctx, song, 720)
+                Current(
+                    songId = song.id,
+                    cover = cover,
+                    accent = AccentColor.from(cover),
+                    lyrics = song.lrc?.let { Lrc.load(ctx, it) }.orEmpty(),
+                )
+            }
+            _current.value = c
+        }
     }
 
     /** Toca una canción: la lista visible pasa a ser la cola, empezando por ella. */
@@ -99,12 +204,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         if (c.isPlaying) c.pause() else {
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
             c.play()
         }
     }
 
-    fun next() {
-        controller?.seekToNext()
+    fun next() { controller?.seekToNext() }
+
+    fun previous() { controller?.seekToPrevious() }
+
+    fun seekTo(ms: Long) { controller?.seekTo(ms.coerceAtLeast(0)) }
+
+    fun playQueueIndex(i: Int) {
+        val c = controller ?: return
+        c.seekTo(i, 0L)
+        c.play()
+    }
+
+    fun removeFromQueue(i: Int) { controller?.removeMediaItem(i) }
+
+    fun toggleShuffle() {
+        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    }
+
+    fun cycleRepeat() {
+        controller?.let {
+            it.repeatMode = when (it.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+        }
     }
 
     private fun toItem(s: Song) = MediaItem.Builder()

@@ -35,9 +35,9 @@ private val Dark = darkColorScheme(
 )
 
 @Composable
-fun MusicTheme(content: @Composable () -> Unit) {
+fun MusicTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        colorScheme = if (dark) Dark else Light,
         content = content,
     )
 }
